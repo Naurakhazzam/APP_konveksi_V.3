@@ -7,7 +7,6 @@ import { getRiwayatSelesaiJahit, type SelesaiJahitItem } from '@/lib/actions/pro
 import { matchesBundleQuery } from '@/lib/search/bundle-search';
 import StagePagination from '@/components/produksi/StagePagination';
 import ModalSerahTerimaJahit from './ModalSerahTerimaJahit';
-import ModalSplitBundle from './ModalSplitBundle';
 import ModalSplitAwalJahit from './ModalSplitAwalJahit';
 import ModalBatchSelesaiJahit from './ModalBatchSelesaiJahit';
 import ModalKoreksiSerahTerima from './ModalKoreksiSerahTerima';
@@ -152,7 +151,6 @@ export default function JahitListClient({ initialAntrian, initialSelesai, karyaw
   const [showSelesai, setShowSelesai] = useState(false);
   const [showTutupDataLama, setShowTutupDataLama] = useState(false);
   const [batal, setBatal] = useState<{ mode: 'cutting' | 'serah_terima' | 'selesai'; bundles: BundleBatal[] } | null>(null);
-  const [splitBundle, setSplitBundle] = useState<AntrianJahitBundle | null>(null);
   const [splitAwalBundle, setSplitAwalBundle] = useState<AntrianJahitBundle | null>(null);
   const [koreksiBundle, setKoreksiBundle] = useState<AntrianJahitBundle | null>(null);
   const [koreksiCuttingBundle, setKoreksiCuttingBundle] = useState<AntrianJahitBundle | null>(null);
@@ -580,7 +578,6 @@ export default function JahitListClient({ initialAntrian, initialSelesai, karyaw
                         <td className="px-4 py-3">
                           <RowMenu items={[
                             { label: 'Ganti penjahit / qty', icon: <Pencil className="w-3.5 h-3.5" />, onClick: () => setKoreksiBundle(item) },
-                            { label: 'Bagi sisa ke penjahit lain', icon: <Scissors className="w-3.5 h-3.5" />, onClick: () => setSplitBundle(item) },
                             { label: 'Print ulang kartu kerja', icon: <Printer className="w-3.5 h-3.5" />, onClick: () => handlePrintUlang(item, nama ?? '') },
                             { label: 'Batalkan serah terima', icon: <Undo2 className="w-3.5 h-3.5" />, danger: true, onClick: () => setBatal({ mode: 'serah_terima', bundles: [keBatal(item)] }) },
                           ]} />
@@ -691,15 +688,6 @@ export default function JahitListClient({ initialAntrian, initialSelesai, karyaw
           bundles={batal.bundles}
           onSuccess={() => { setBatal(null); selesaiAksi(); }}
           onClose={() => setBatal(null)}
-        />
-      )}
-
-      {splitBundle && (
-        <ModalSplitBundle
-          bundle={splitBundle}
-          karyawanList={karyawanList}
-          onSuccess={() => { setSplitBundle(null); selesaiAksi(); }}
-          onClose={() => setSplitBundle(null)}
         />
       )}
 
