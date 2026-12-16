@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server';
 import { getCurrentUserProfile, assertCanEditProduksi } from '@/lib/auth/permissions';
 import { CreatePoSchema, AddItemsToPoSchema, type CreatePoInput, type AddItemsToPoInput } from '@/lib/validations/po.schemas';
 import { tanggalWIB } from '@/lib/waktu';
+import { checkPoExists } from '@/lib/actions/produksi/po.actions';
 
 const TENANT_ID = 'STX-001';
 
@@ -70,7 +71,9 @@ export async function createPoWithBundles(data: CreatePoInput) {
 }
 
 // 8b. addItemsToExistingPo() — tambah artikel ke PO yang sudah ada (status 'aktif')
-export async function addItemsToExistingPo(data: AddItemsToPoInput) {
+// Artikel yang sudah ada di PO ditolak kecuali izinkanDobel (pengguna sudah
+// melihat peringatannya dan memang pesanan tambahan).
+export async function addItemsToExistingPo(data: AddItemsToPoInput, izinkanDobel = false) {
   await assertCanEditProduksi();
   const profile = await getCurrentUserProfile();
   if (!profile) throw new Error('Unauthorized');
@@ -109,6 +112,11 @@ export async function addItemsToExistingPo(data: AddItemsToPoInput) {
     qty_per_bundle: item.qty_per_bundle,
   }));
 
+  if (!izinkanDobel) {
+    const { sudahAda } = await checkPoExists(validated.no_po, produkIds);
+    if (sudahAda.length > 0) return { success: false as const, sudahAda };
+  }
+
   const { error: rpcErr } = await supabase.rpc('add_items_to_po', {
     p_no_po: validated.no_po,
     p_tenant_id: TENANT_ID,
@@ -118,7 +126,7 @@ export async function addItemsToExistingPo(data: AddItemsToPoInput) {
 
   if (rpcErr) throw new Error(rpcErr.message);
 
-  return { success: true, no_po: validated.no_po };
+  return { success: true as const, no_po: validated.no_po };
 }
 
 // 9. cancelPo()

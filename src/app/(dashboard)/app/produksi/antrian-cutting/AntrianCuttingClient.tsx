@@ -228,7 +228,8 @@ export default function AntrianCuttingClient({ poList, pemakaian, puring, varias
     const res = await deleteBundleMenunggu(terpilihIds);
     setBusy(null);
     if (res.error) { toast.error(res.error); return; }
-    toast.success(`${res.deleted} bundle dihapus`);
+    toast.success(`${res.deleted} bundle dihapus` +
+      (res.artikel_dihapus ? ` · ${res.artikel_dihapus} artikel ikut dihapus dari PO` : ''));
     resetPilihan();
     router.refresh();
   };
@@ -455,6 +456,7 @@ export default function AntrianCuttingClient({ poList, pemakaian, puring, varias
             </div>
             <p className="text-sm text-[#9aa0a6] mb-6">
               Menghapus <span className="text-red-400 font-bold">{terpilihIds.length} bundle</span> yang masih Menunggu.
+              Artikel yang semua bundle-nya terhapus ikut dihapus dari PO.
             </p>
             <div className="flex gap-3">
               <button onClick={() => setShowHapus(false)} className="flex-1 h-10 rounded-xl border border-[#2A2D31] text-[#9aa0a6] text-sm hover:bg-[#2A2D31]">Batal</button>

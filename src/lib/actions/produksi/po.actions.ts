@@ -455,35 +455,61 @@ export async function deletePoById(id: string): Promise<{ success: boolean; mess
 }
 
 // checkPoExists() — cek apakah nomor PO sudah ada (untuk alur tambah artikel)
+export interface ArtikelSudahAda {
+  produk_id: string;
+  nama: string;
+  warna: string;
+  size: string;
+  qty_order: number; // total qty yang sudah tercatat
+}
+
 export interface PoExistCheck {
   exists: boolean;
   status: string | null;
   klienNama: string | null;
+  /** Artikel yang mau ditambah tapi sudah ada di PO ini (per produk = model+warna+size). */
+  sudahAda: ArtikelSudahAda[];
   canAppend: boolean; // true jika status 'aktif' atau 'selesai' (PO selesai dibuka lagi otomatis)
 }
 
-export async function checkPoExists(noPo: string): Promise<PoExistCheck> {
+export async function checkPoExists(noPo: string, produkIds: string[] = []): Promise<PoExistCheck> {
   const profile = await getCurrentUserProfile();
   if (!profile) throw new Error('Unauthorized');
 
   const supabase = await createClient();
   const { data, error } = await supabase
     .from('po')
-    .select('status, klien:klien_id(nama)')
+    .select('status, klien:klien_id(nama), po_item(produk_id, warna, size, qty_order, produk:produk_id(nama))')
     .eq('no_po', noPo)
     .eq('tenant_id', TENANT_ID)
     .maybeSingle();
 
   if (error) throw new Error(error.message);
-  if (!data) return { exists: false, status: null, klienNama: null, canAppend: false };
+  if (!data) return { exists: false, status: null, klienNama: null, sudahAda: [], canAppend: false };
 
   const klien = data.klien as { nama: string } | { nama: string }[] | null;
   const klienNama = Array.isArray(klien) ? (klien[0]?.nama ?? null) : (klien?.nama ?? null);
+
+  const dicari = new Set(produkIds);
+  const ada = new Map<string, ArtikelSudahAda>();
+  for (const it of (data.po_item ?? []) as any[]) {
+    if (!dicari.has(it.produk_id)) continue;
+    const lama = ada.get(it.produk_id);
+    if (lama) lama.qty_order += Number(it.qty_order);
+    else ada.set(it.produk_id, {
+      produk_id: it.produk_id,
+      nama: it.produk?.nama ?? `${it.warna} - ${it.size}`,
+      warna: it.warna,
+      size: it.size,
+      qty_order: Number(it.qty_order),
+    });
+  }
 
   return {
     exists: true,
     status: data.status,
     klienNama,
+    sudahAda: [...ada.values()],
     canAppend: data.status === 'aktif' || data.status === 'selesai',
   };
 }

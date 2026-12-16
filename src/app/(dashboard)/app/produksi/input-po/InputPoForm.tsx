@@ -9,7 +9,7 @@ import { Label } from '@/components/ui/label';
 import { Plus } from 'lucide-react';
 import { InputPoModelBlock, cellKey, type ModelBlockState } from './InputPoModelBlock';
 import { createPoWithBundles, addItemsToExistingPo } from '@/lib/actions/produksi/po-mutations.actions';
-import { checkPoExists } from '@/lib/actions/produksi/po.actions';
+import { checkPoExists, type ArtikelSudahAda } from '@/lib/actions/produksi/po.actions';
 import type { CreatePoInput, AddItemsToPoInput } from '@/lib/validations/po.schemas';
 import {
   Dialog,
@@ -46,6 +46,7 @@ export function InputPoForm({ defaultPoNumber, klienList, modelList }: Props) {
     payload: AddItemsToPoInput;
     klienNama: string | null;
     status: string | null;
+    sudahAda: ArtikelSudahAda[];
   } | null>(null);
 
   const handleBlockChange = useCallback((id: string, updates: Partial<ModelBlockState>) => {
@@ -99,7 +100,7 @@ export function InputPoForm({ defaultPoNumber, klienList, modelList }: Props) {
     setIsLoading(true);
     try {
       // Cek dulu apakah nomor PO sudah ada
-      const check = await checkPoExists(noPo);
+      const check = await checkPoExists(noPo, items.map(i => i.produk_id));
 
       if (check.exists) {
         if (!check.canAppend) {
@@ -112,6 +113,7 @@ export function InputPoForm({ defaultPoNumber, klienList, modelList }: Props) {
           payload: { no_po: noPo, items },
           klienNama: check.klienNama,
           status: check.status,
+          sudahAda: check.sudahAda,
         });
         setIsLoading(false);
         return;
@@ -137,12 +139,25 @@ export function InputPoForm({ defaultPoNumber, klienList, modelList }: Props) {
     }
   };
 
-  const handleConfirmAppend = async () => {
+  // Pisahkan artikel yang benar-benar baru dari yang sudah ada di PO
+  const idSudahAda = new Set(appendConfirm?.sudahAda.map(a => a.produk_id));
+  const itemBaru = appendConfirm?.payload.items.filter(i => !idSudahAda.has(i.produk_id)) ?? [];
+  const adaDobel = idSudahAda.size > 0;
+
+  const handleConfirmAppend = async (izinkanDobel: boolean) => {
     if (!appendConfirm) return;
+    const payload = izinkanDobel ? appendConfirm.payload : { ...appendConfirm.payload, items: itemBaru };
     setIsLoading(true);
     try {
-      await addItemsToExistingPo(appendConfirm.payload);
-      toast.success(`${appendConfirm.payload.items.length} artikel ditambahkan ke ${appendConfirm.payload.no_po}`);
+      const res = await addItemsToExistingPo(payload, izinkanDobel);
+      if (!res.success) {
+        // PO berubah sejak dicek (mis. tersimpan dari tab lain) → tampilkan peringatan terbaru
+        setAppendConfirm({ ...appendConfirm, sudahAda: res.sudahAda });
+        toast.error('Sebagian artikel sudah ada di PO ini — periksa dulu.');
+        setIsLoading(false);
+        return;
+      }
+      toast.success(`${payload.items.length} artikel ditambahkan ke ${payload.no_po}`);
       setAppendConfirm(null);
       goToMonitoring();
     } catch (err: unknown) {
@@ -283,6 +298,27 @@ export function InputPoForm({ defaultPoNumber, klienList, modelList }: Props) {
             Artikel baru beserta barcode bundle-nya akan ditambahkan ke PO tersebut.
           </DialogDescription>
         </DialogHeader>
+        {adaDobel && (
+          <div className="rounded-lg border border-orange-500/40 bg-orange-500/10 p-3 space-y-2 text-sm">
+            <p className="font-semibold text-orange-400">
+              {idSudahAda.size} artikel sudah ada di PO ini — jangan sampai dobel
+            </p>
+            <ul className="max-h-40 overflow-y-auto space-y-1 text-xs text-[#e8eaed]">
+              {appendConfirm?.sudahAda.map(a => (
+                <li key={a.produk_id} className="flex justify-between gap-3">
+                  <span>{a.nama}</span>
+                  <span className="font-mono text-[#9aa0a6] whitespace-nowrap">
+                    sudah {a.qty_order} · mau ditambah{' '}
+                    {appendConfirm.payload.items.filter(i => i.produk_id === a.produk_id).reduce((s, i) => s + i.qty_order, 0)} pcs
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <p className="text-xs text-[#9aa0a6]">
+              Pilih &quot;Tetap Tambah Semua&quot; hanya kalau ini memang pesanan tambahan.
+            </p>
+          </div>
+        )}
         <DialogFooter>
           <Button
             type="button"
@@ -293,14 +329,29 @@ export function InputPoForm({ defaultPoNumber, klienList, modelList }: Props) {
           >
             Batal
           </Button>
-          <Button
-            type="button"
-            onClick={handleConfirmAppend}
-            disabled={isLoading}
-            className="bg-[color:var(--status-green)] hover:bg-[color:var(--status-green)]/90 text-white font-semibold"
-          >
-            {isLoading ? 'Menambahkan...' : 'Ya, Tambahkan Artikel'}
-          </Button>
+          {adaDobel && (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => handleConfirmAppend(true)}
+              disabled={isLoading}
+              className="border-orange-500/40 text-orange-400 hover:bg-orange-500/10"
+            >
+              Tetap Tambah Semua
+            </Button>
+          )}
+          {itemBaru.length > 0 && (
+            <Button
+              type="button"
+              onClick={() => handleConfirmAppend(false)}
+              disabled={isLoading}
+              className="bg-[color:var(--status-green)] hover:bg-[color:var(--status-green)]/90 text-white font-semibold"
+            >
+              {isLoading
+                ? 'Menambahkan...'
+                : adaDobel ? `Tambah ${itemBaru.length} yang Baru Saja` : 'Ya, Tambahkan Artikel'}
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>
