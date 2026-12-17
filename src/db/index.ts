@@ -11,7 +11,7 @@ import * as schema from './schema';
 const connectionString = [
   'postgresql://postgres:',
   process.env.SUPABASE_DB_PASSWORD,
-  '@db.nhzwvxvpgubswtbyhygb.supabase.co:5432/postgres',
+  '@db.ihzsitcfcjsrvaxtnxml.supabase.co:5432/postgres',
 ].join('');
 
 // Satu koneksi shared di server (singleton pattern untuk avoid connection pool exhaustion)

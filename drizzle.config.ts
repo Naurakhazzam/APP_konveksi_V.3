@@ -8,7 +8,7 @@ export default defineConfig({
     url: [
       'postgresql://postgres:',
       process.env.SUPABASE_DB_PASSWORD,
-      '@db.nhzwvxvpgubswtbyhygb.supabase.co:5432/postgres',
+      '@db.ihzsitcfcjsrvaxtnxml.supabase.co:5432/postgres',
     ].join(''),
   },
 });

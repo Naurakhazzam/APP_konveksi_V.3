@@ -24,6 +24,28 @@ const loginSchema = z.object({
 
 type LoginFormValues = z.infer<typeof loginSchema>;
 
+// Hanya sebut "password salah" bila Supabase memang menolak kredensialnya.
+// Gangguan layanan (mis. 402 kuota habis) dan koneksi putus punya pesan sendiri.
+function pesanErrorLogin(error: { code?: string; status?: number }): string {
+  switch (error.code) {
+    case 'invalid_credentials':
+      return 'Email atau password salah. Silakan coba lagi.';
+    case 'email_not_confirmed':
+      return 'Email akun ini belum dikonfirmasi. Hubungi owner.';
+    case 'user_banned':
+      return 'Akun ini diblokir. Hubungi owner.';
+    case 'over_request_rate_limit':
+      return 'Terlalu banyak percobaan login. Tunggu beberapa menit, lalu coba lagi.';
+  }
+  if (error.status === 402) {
+    return 'Layanan database sedang dibatasi (kode 402). Ini bukan masalah password. Hubungi owner.';
+  }
+  if (!error.status) {
+    return 'Tidak dapat terhubung ke server. Periksa koneksi internet, lalu coba lagi.';
+  }
+  return `Server sedang bermasalah (kode ${error.status}). Ini belum tentu masalah password. Coba lagi nanti atau hubungi owner.`;
+}
+
 // ---------------------------------------------------------------------------
 // Komponen
 // ---------------------------------------------------------------------------
@@ -50,7 +72,7 @@ export default function LoginPage() {
     });
 
     if (error) {
-      setServerError('Email atau password salah. Silakan coba lagi.');
+      setServerError(pesanErrorLogin(error));
       return;
     }
 
