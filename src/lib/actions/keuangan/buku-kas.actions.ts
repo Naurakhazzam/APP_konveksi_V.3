@@ -273,6 +273,8 @@ export async function deleteBukuKas(
   if (error) return { success: false, error: error.message };
 
   revalidatePath('/app/keuangan/buku-kas');
+  // baris dari Stok Masuk: trigger DB ikut membatalkan stok, LOT & jurnalnya
+  revalidatePath('/app/inventory', 'layout');
   return { success: true };
 }
 

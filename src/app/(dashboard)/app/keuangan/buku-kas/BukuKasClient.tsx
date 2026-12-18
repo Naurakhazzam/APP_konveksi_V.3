@@ -1378,6 +1378,12 @@ function BukuKasIsi({ initialEntries, poList, overheadSubList, pembantuList, def
             <span className="text-[#e8eaed] font-semibold">{deleteTarget?.keterangan}</span>?{' '}
             Tindakan ini tidak dapat dibatalkan.
           </p>
+          {deleteTarget?.bisa_ubah_tanggal && (
+            <p className="text-sm text-amber-400 pb-2">
+              Entri ini dari Stok Masuk: stok barangnya ikut dikurangi, LOT &amp; jurnal pembeliannya ikut dihapus,
+              dan pemakaian yang sudah dilunasi kembali menunggu harga. Input ulang lewat Stok Masuk dengan harga yang benar.
+            </p>
+          )}
           <DialogFooter>
             <Button
               variant="outline"
