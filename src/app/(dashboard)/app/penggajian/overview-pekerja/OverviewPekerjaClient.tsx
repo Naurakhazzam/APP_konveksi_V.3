@@ -4,7 +4,7 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { toast } from 'sonner';
 import {
   ChevronLeft, ChevronRight, ChevronDown, Loader2, X, Users, Shirt, Wallet, AlertCircle, Scissors, Download,
-  CheckSquare, Trash2, History, CalendarCheck,
+  CheckSquare, Trash2, History, CalendarCheck, UtensilsCrossed,
 } from 'lucide-react';
 import {
   getOverviewPekerja,
@@ -16,6 +16,8 @@ import {
   getExportKantorCSV,
   getRiwayatPelunasan,
   getDetailRiwayatPekerja,
+  getUangMakanJahit,
+  type UangMakanJahit,
   type RingkasanPekerja,
   type DetailPekerjaan,
   type RingkasanRiwayat,
@@ -58,14 +60,16 @@ function geserMinggu(dari: string, sampai: string, n: number) {
 }
 
 export default function OverviewPekerjaClient({
-  initialData, dari: dariAwal, sampai: sampaiAwal,
+  initialData, initialUangMakan, dari: dariAwal, sampai: sampaiAwal,
 }: {
   initialData: RingkasanPekerja[];
+  initialUangMakan: UangMakanJahit[];
   dari: string;
   sampai: string;
 }) {
   const [periode, setPeriode] = useState({ dari: dariAwal, sampai: sampaiAwal });
   const [data, setData] = useState<RingkasanPekerja[]>(initialData);
+  const [uangMakan, setUangMakan] = useState<UangMakanJahit[]>(initialUangMakan);
   const [isLoading, setIsLoading] = useState(false);
   const [terpilih, setTerpilih] = useState<RingkasanPekerja | null>(null);
   const [exportLoading, setExportLoading] = useState(false);
@@ -116,7 +120,12 @@ export default function OverviewPekerjaClient({
   const muat = useCallback(async (p: { dari: string; sampai: string }) => {
     setIsLoading(true);
     try {
-      setData(await getOverviewPekerja(p.dari, p.sampai));
+      const [ringkasan, makan] = await Promise.all([
+        getOverviewPekerja(p.dari, p.sampai),
+        getUangMakanJahit(p.dari, p.sampai),
+      ]);
+      setData(ringkasan);
+      setUangMakan(makan);
     } catch (e: any) {
       toast.error(e.message ?? 'Gagal memuat data');
     } finally {
@@ -280,6 +289,7 @@ export default function OverviewPekerjaClient({
             />
           </div>
           <KartuPerTahap perTahap={total.perTahap} />
+          <KartuUangMakan baris={uangMakan} />
 
           {/* Kartu per pekerja */}
           {data.length === 0 ? (
@@ -506,6 +516,62 @@ function ChipTahap({ perTahap, daftar }: { perTahap: Record<string, number>; daf
           {TAHAP_LABEL[t] ?? t}
         </span>
       ))}
+    </div>
+  );
+}
+
+/** Tabel uang makan jahit: total pcs per kategori × tarif Makan HPP = total. */
+function KartuUangMakan({ baris }: { baris: UangMakanJahit[] }) {
+  if (baris.length === 0) return null;
+  const totalPcs = baris.reduce((s, b) => s + b.pcs, 0);
+  const totalUang = baris.reduce((s, b) => s + b.total, 0);
+  return (
+    <div className="bg-[#1A1D1F] border border-[#2A2D31] rounded-xl p-4">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 text-[10px] uppercase tracking-widest font-bold text-[#9aa0a6]">
+          <UtensilsCrossed className="w-4 h-4" />
+          Uang Makan Jahit
+        </div>
+        <div className="text-lg font-bold text-[#e5c17b]">{rupiah(totalUang)}</div>
+      </div>
+      <div className="overflow-x-auto mt-3">
+        <table className="w-full text-xs">
+          <thead>
+            <tr className="text-[10px] uppercase tracking-wider text-[#9aa0a6] border-b border-[#2A2D31]">
+              <th className="text-left font-medium py-2 pr-3">Kategori</th>
+              <th className="text-right font-medium py-2 px-3">Total Pcs Jahit</th>
+              <th className="text-right font-medium py-2 px-3">Uang Makan / Pcs</th>
+              <th className="text-right font-medium py-2 pl-3">Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            {baris.map(b => (
+              <tr key={`${b.kategori}-${b.tarif}`} className="border-b border-[#2A2D31]/60">
+                <td className="py-2 pr-3">
+                  <div className="text-[#e8eaed] font-medium">Uang makan {b.kategori}</div>
+                  <div className="text-[10px] text-[#9aa0a6]">
+                    {b.model.map(m => `${m.model} ${m.pcs.toLocaleString('id-ID')}`).join(' · ')}
+                  </div>
+                </td>
+                <td className="py-2 px-3 text-right text-[#e8eaed]">{b.pcs.toLocaleString('id-ID')} pcs</td>
+                <td className="py-2 px-3 text-right text-[#9aa0a6]">{rupiah(b.tarif)}</td>
+                <td className="py-2 pl-3 text-right font-bold text-[#e8eaed]">{rupiah(b.total)}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr>
+              <td className="pt-2 pr-3 font-bold text-[#e8eaed]">Total</td>
+              <td className="pt-2 px-3 text-right font-bold text-[#e8eaed]">{totalPcs.toLocaleString('id-ID')} pcs</td>
+              <td />
+              <td className="pt-2 pl-3 text-right font-bold text-[#e5c17b]">{rupiah(totalUang)}</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+      <p className="text-[10px] text-[#9aa0a6]/70 mt-2">
+        Pcs jahit sama dengan angka Jahit di atas (belum dibayar + sedang dijahit), dikali uang makan di HPP.
+      </p>
     </div>
   );
 }

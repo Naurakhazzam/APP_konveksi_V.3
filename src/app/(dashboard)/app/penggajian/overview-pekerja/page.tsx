@@ -1,4 +1,4 @@
-import { getOverviewPekerja } from '@/lib/actions/penggajian/overview-pekerja.actions';
+import { getOverviewPekerja, getUangMakanJahit } from '@/lib/actions/penggajian/overview-pekerja.actions';
 import { PageWrapper } from '@/components/ui/PageWrapper';
 import OverviewPekerjaClient from './OverviewPekerjaClient';
 
@@ -26,7 +26,10 @@ function siklusGajiBerjalan() {
 
 export default async function OverviewPekerjaPage() {
   const { dari, sampai } = siklusGajiBerjalan();
-  const ringkasan = await getOverviewPekerja(dari, sampai);
+  const [ringkasan, uangMakan] = await Promise.all([
+    getOverviewPekerja(dari, sampai),
+    getUangMakanJahit(dari, sampai),
+  ]);
 
   return (
     <PageWrapper
@@ -34,7 +37,12 @@ export default async function OverviewPekerjaPage() {
       subtitle="Upah yang masih perlu dibayar minggu ini — yang sudah lunas tidak ditampilkan."
     >
       <div className="mt-6">
-        <OverviewPekerjaClient initialData={ringkasan} dari={dari} sampai={sampai} />
+        <OverviewPekerjaClient
+          initialData={ringkasan}
+          initialUangMakan={uangMakan}
+          dari={dari}
+          sampai={sampai}
+        />
       </div>
     </PageWrapper>
   );

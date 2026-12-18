@@ -96,6 +96,41 @@ export async function getOverviewPekerja(
   }));
 }
 
+/** Satu baris tabel uang makan jahit: satu kategori pada satu tarif. */
+export interface UangMakanJahit {
+  kategori: string;
+  /** Komponen HPP "Makan" per pcs. */
+  tarif: number;
+  pcs: number;
+  total: number;
+  model: { model: string; pcs: number }[];
+}
+
+/**
+ * Uang makan jahit sepekan, digabung per kategori (tanpa nama pekerja).
+ * Pcs-nya sama dengan angka "Jahit" di overview: yang upahnya belum lunas
+ * ditambah yang sedang dijahit — dikali tarif Makan di HPP.
+ */
+export async function getUangMakanJahit(dari: string, sampai: string): Promise<UangMakanJahit[]> {
+  const supabase = await createClient();
+
+  const { data, error } = await supabase.rpc('uang_makan_jahit_periode', {
+    p_dari: dari,
+    p_sampai: sampai,
+    p_tenant_id: TENANT_ID,
+  });
+
+  if (error) throw new Error(`Gagal memuat uang makan: ${error.message}`);
+
+  return ((data ?? []) as any[]).map(r => ({
+    kategori: r.kategori,
+    tarif: Number(r.tarif) || 0,
+    pcs: Number(r.pcs) || 0,
+    total: Number(r.total) || 0,
+    model: (r.model ?? []).map((m: any) => ({ model: m.model, pcs: Number(m.pcs) || 0 })),
+  }));
+}
+
 export interface HasilPelunasan {
   nama: string;
   jumlah_entri: number;
