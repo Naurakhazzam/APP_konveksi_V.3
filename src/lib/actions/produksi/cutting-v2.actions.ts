@@ -116,12 +116,22 @@ function flatten(raw: any) {
 
 export async function getCuttingRows(): Promise<CuttingRow[]> {
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from('bundle')
-    .select(BUNDLE_SELECT)
-    .eq('tenant_id', TENANT_ID)
-    .order('created_at', { ascending: true });
-  if (error) throw new Error(`Gagal memuat antrian cutting: ${error.message}`);
+  // Supabase membatasi 1000 baris per permintaan: ambil bertahap sampai habis,
+  // supaya bundle PO terbaru tidak terpotong.
+  const PAGE = 1000;
+  const data: any[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data: page, error } = await supabase
+      .from('bundle')
+      .select(BUNDLE_SELECT)
+      .eq('tenant_id', TENANT_ID)
+      .order('created_at', { ascending: true })
+      .order('id', { ascending: true })
+      .range(from, from + PAGE - 1);
+    if (error) throw new Error(`Gagal memuat antrian cutting: ${error.message}`);
+    data.push(...(page ?? []));
+    if (!page || page.length < PAGE) break;
+  }
 
   const map = new Map<string, CuttingRow>();
   for (const raw of data ?? []) {
