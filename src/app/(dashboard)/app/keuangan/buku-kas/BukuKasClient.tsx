@@ -1148,6 +1148,12 @@ function BukuKasIsi({ initialEntries, poList, overheadSubList, pembantuList, def
                 <p className="text-[11px] text-[#9aa0a6]">
                   Untuk mengelompokkan biaya overhead. Tanda (HPP) = bisa dibandingkan dengan patokan di sheet HPP.
                 </p>
+                {/makan/i.test(subList.find(s => s.id === form.overhead_sub_id)?.nama ?? '') && (
+                  <p className="text-[11px] text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-md px-2 py-1.5">
+                    Uang makan penjahit sudah tercatat otomatis lewat tombol &quot;Lunaskan Uang Makan&quot; di
+                    Overview Pekerja. Tulis di sini hanya beras, galon, atau uang makan pekerja lain — supaya tidak dobel.
+                  </p>
+                )}
               </div>
             )}
 

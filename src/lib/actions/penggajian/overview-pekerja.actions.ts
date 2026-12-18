@@ -106,12 +106,20 @@ export interface UangMakanJahit {
   model: { model: string; pcs: number }[];
 }
 
+export interface UangMakanPeriode {
+  /** Yang BELUM dibayar, per kategori × tarif. */
+  baris: UangMakanJahit[];
+  /** Yang sudah dilunaskan pada periode ini. */
+  lunas_pcs: number;
+  lunas_total: number;
+}
+
 /**
- * Uang makan jahit sepekan, digabung per kategori (tanpa nama pekerja).
- * Pcs-nya sama dengan angka "Jahit" di overview: yang upahnya belum lunas
- * ditambah yang sedang dijahit — dikali tarif Makan di HPP.
+ * Uang makan jahit sepekan, digabung per kategori (tanpa nama pekerja):
+ * pcs selesai jahit × tarif Makan di HPP. Status lunasnya dicatat sendiri
+ * (uang_makan_lunas), lepas dari status upah. Mulai siklus 12 Des 2026.
  */
-export async function getUangMakanJahit(dari: string, sampai: string): Promise<UangMakanJahit[]> {
+export async function getUangMakanJahit(dari: string, sampai: string): Promise<UangMakanPeriode> {
   const supabase = await createClient();
 
   const { data, error } = await supabase.rpc('uang_makan_jahit_periode', {
@@ -122,13 +130,64 @@ export async function getUangMakanJahit(dari: string, sampai: string): Promise<U
 
   if (error) throw new Error(`Gagal memuat uang makan: ${error.message}`);
 
-  return ((data ?? []) as any[]).map(r => ({
-    kategori: r.kategori,
-    tarif: Number(r.tarif) || 0,
-    pcs: Number(r.pcs) || 0,
-    total: Number(r.total) || 0,
-    model: (r.model ?? []).map((m: any) => ({ model: m.model, pcs: Number(m.pcs) || 0 })),
-  }));
+  const d = (data ?? {}) as any;
+  return {
+    baris: ((d.baris ?? []) as any[]).map(r => ({
+      kategori: r.kategori,
+      tarif: Number(r.tarif) || 0,
+      pcs: Number(r.pcs) || 0,
+      total: Number(r.total) || 0,
+      model: (r.model ?? []).map((m: any) => ({ model: m.model, pcs: Number(m.pcs) || 0 })),
+    })),
+    lunas_pcs: Number(d.lunas_pcs) || 0,
+    lunas_total: Number(d.lunas_total) || 0,
+  };
+}
+
+/**
+ * Lunaskan seluruh uang makan jahit yang belum dibayar pada periode ini →
+ * satu baris Biaya Overhead (sub Uang Makan) di Buku Kas, tanggal hari ini.
+ * Hapus baris Buku Kas-nya untuk membatalkan.
+ */
+export async function lunaskanUangMakan(dari: string, sampai: string): Promise<{ total: number; pcs: number }> {
+  const profile = await getCurrentUserProfile();
+  if (!profile) throw new Error('Unauthorized');
+
+  const supabase = await createClient();
+
+  const { data, error } = await supabase.rpc('lunaskan_uang_makan', {
+    p_dari: dari,
+    p_sampai: sampai,
+    p_user_id: profile.id,
+    p_tenant_id: TENANT_ID,
+  });
+
+  if (error) throw new Error(error.message || 'Gagal melunaskan uang makan');
+
+  revalidatePath('/app/penggajian/overview-pekerja');
+  revalidatePath('/app/keuangan/buku-kas');
+  revalidatePath('/app/keuangan/biaya-overhead');
+
+  const r = data as any;
+  return { total: Number(r?.total) || 0, pcs: Number(r?.pcs) || 0 };
+}
+
+/**
+ * Uang makan jahit BELUM dibayar per penjahit (karyawan_id → rupiah).
+ * Hanya untuk TAMPILAN "Perlu Dibayar" — pelunasannya lewat lunaskanUangMakan.
+ */
+export async function getUangMakanPerPekerja(dari: string, sampai: string): Promise<Record<string, number>> {
+  const supabase = await createClient();
+
+  const { data, error } = await supabase.rpc('uang_makan_jahit_per_pekerja', {
+    p_dari: dari,
+    p_sampai: sampai,
+    p_tenant_id: TENANT_ID,
+  });
+
+  if (error) throw new Error(`Gagal memuat uang makan per pekerja: ${error.message}`);
+
+  return angkaPerTahap(data);
 }
 
 export interface HasilPelunasan {

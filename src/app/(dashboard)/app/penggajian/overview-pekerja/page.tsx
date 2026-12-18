@@ -1,4 +1,4 @@
-import { getOverviewPekerja, getUangMakanJahit } from '@/lib/actions/penggajian/overview-pekerja.actions';
+import { getOverviewPekerja, getUangMakanJahit, getUangMakanPerPekerja } from '@/lib/actions/penggajian/overview-pekerja.actions';
 import { PageWrapper } from '@/components/ui/PageWrapper';
 import OverviewPekerjaClient from './OverviewPekerjaClient';
 
@@ -26,9 +26,10 @@ function siklusGajiBerjalan() {
 
 export default async function OverviewPekerjaPage() {
   const { dari, sampai } = siklusGajiBerjalan();
-  const [ringkasan, uangMakan] = await Promise.all([
+  const [ringkasan, uangMakan, makanPerOrang] = await Promise.all([
     getOverviewPekerja(dari, sampai),
     getUangMakanJahit(dari, sampai),
+    getUangMakanPerPekerja(dari, sampai),
   ]);
 
   return (
@@ -40,6 +41,7 @@ export default async function OverviewPekerjaPage() {
         <OverviewPekerjaClient
           initialData={ringkasan}
           initialUangMakan={uangMakan}
+          initialMakanPerOrang={makanPerOrang}
           dari={dari}
           sampai={sampai}
         />

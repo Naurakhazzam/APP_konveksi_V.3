@@ -17,7 +17,9 @@ import {
   getRiwayatPelunasan,
   getDetailRiwayatPekerja,
   getUangMakanJahit,
-  type UangMakanJahit,
+  getUangMakanPerPekerja,
+  lunaskanUangMakan,
+  type UangMakanPeriode,
   type RingkasanPekerja,
   type DetailPekerjaan,
   type RingkasanRiwayat,
@@ -60,16 +62,20 @@ function geserMinggu(dari: string, sampai: string, n: number) {
 }
 
 export default function OverviewPekerjaClient({
-  initialData, initialUangMakan, dari: dariAwal, sampai: sampaiAwal,
+  initialData, initialUangMakan, initialMakanPerOrang, dari: dariAwal, sampai: sampaiAwal,
 }: {
   initialData: RingkasanPekerja[];
-  initialUangMakan: UangMakanJahit[];
+  initialUangMakan: UangMakanPeriode;
+  initialMakanPerOrang: Record<string, number>;
   dari: string;
   sampai: string;
 }) {
   const [periode, setPeriode] = useState({ dari: dariAwal, sampai: sampaiAwal });
   const [data, setData] = useState<RingkasanPekerja[]>(initialData);
-  const [uangMakan, setUangMakan] = useState<UangMakanJahit[]>(initialUangMakan);
+  const [uangMakan, setUangMakan] = useState<UangMakanPeriode>(initialUangMakan);
+  // Uang makan per penjahit — hanya ditambahkan ke angka TAMPILAN Perlu Dibayar,
+  // tidak ikut pelunasan (gaji_ledger tetap upah saja).
+  const [makanPerOrang, setMakanPerOrang] = useState<Record<string, number>>(initialMakanPerOrang);
   const [isLoading, setIsLoading] = useState(false);
   const [terpilih, setTerpilih] = useState<RingkasanPekerja | null>(null);
   const [exportLoading, setExportLoading] = useState(false);
@@ -120,12 +126,14 @@ export default function OverviewPekerjaClient({
   const muat = useCallback(async (p: { dari: string; sampai: string }) => {
     setIsLoading(true);
     try {
-      const [ringkasan, makan] = await Promise.all([
+      const [ringkasan, makan, perOrang] = await Promise.all([
         getOverviewPekerja(p.dari, p.sampai),
         getUangMakanJahit(p.dari, p.sampai),
+        getUangMakanPerPekerja(p.dari, p.sampai),
       ]);
       setData(ringkasan);
       setUangMakan(makan);
+      setMakanPerOrang(perOrang);
     } catch (e: any) {
       toast.error(e.message ?? 'Gagal memuat data');
     } finally {
@@ -162,7 +170,8 @@ export default function OverviewPekerjaClient({
     upah: data.reduce((s, d) => s + d.total_upah, 0),
     belumLunas: data.reduce((s, d) => s + d.upah_belum_lunas, 0),
     sedangDikerjakan: data.reduce((s, d) => s + d.jml_sedang_dikerjakan, 0),
-  }), [data]);
+    makan: uangMakan.baris.reduce((s, b) => s + b.total, 0),
+  }), [data, uangMakan]);
 
   const totalRiwayat = useMemo(() => ({
     pekerja: riwayat.length,
@@ -284,12 +293,15 @@ export default function OverviewPekerjaClient({
             <KartuTotal
               icon={<AlertCircle className="w-4 h-4" />}
               label="Perlu Dibayar"
-              nilai={rupiah(total.belumLunas)}
-              waspada={total.belumLunas > 0}
+              nilai={rupiah(total.belumLunas + total.makan)}
+              keterangan={total.makan > 0
+                ? `Upah ${rupiah(total.belumLunas)} + uang makan ${rupiah(total.makan)}`
+                : undefined}
+              waspada={total.belumLunas + total.makan > 0}
             />
           </div>
           <KartuPerTahap perTahap={total.perTahap} />
-          <KartuUangMakan baris={uangMakan} />
+          <KartuUangMakan uangMakan={uangMakan} periode={periode} onLunas={() => muat(periode)} />
 
           {/* Kartu per pekerja */}
           {data.length === 0 ? (
@@ -302,6 +314,7 @@ export default function OverviewPekerjaClient({
           ) : (
             <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-3">
               {data.map(p => {
+                const makan = makanPerOrang[p.karyawan_id] ?? 0;
                 return (
                   <button
                     key={p.karyawan_id}
@@ -333,7 +346,12 @@ export default function OverviewPekerjaClient({
                       <NilaiDikerjakan perTahap={p.pcs_per_tahap} />
                       <div>
                         <div className="text-[10px] uppercase tracking-wider text-[#9aa0a6]">Perlu Dibayar</div>
-                        <div className="text-lg font-bold text-[#e5c17b]">{rupiah(p.total_upah)}</div>
+                        <div className="text-lg font-bold text-[#e5c17b]">{rupiah(p.total_upah + makan)}</div>
+                        {makan > 0 && (
+                          <div className="text-[10px] text-[#9aa0a6]">
+                            Upah {rupiah(p.total_upah)} + makan {rupiah(makan)}
+                          </div>
+                        )}
                       </div>
                     </div>
 
@@ -520,11 +538,39 @@ function ChipTahap({ perTahap, daftar }: { perTahap: Record<string, number>; daf
   );
 }
 
-/** Tabel uang makan jahit: total pcs per kategori × tarif Makan HPP = total. */
-function KartuUangMakan({ baris }: { baris: UangMakanJahit[] }) {
-  if (baris.length === 0) return null;
+/**
+ * Tabel uang makan jahit: total pcs selesai jahit per kategori × tarif Makan HPP.
+ * Tombol lunaskan → satu baris Biaya Overhead (Uang Makan) di Buku Kas.
+ */
+function KartuUangMakan({
+  uangMakan, periode, onLunas,
+}: {
+  uangMakan: UangMakanPeriode;
+  periode: { dari: string; sampai: string };
+  onLunas: () => void;
+}) {
+  const [konfirmasi, setKonfirmasi] = useState(false);
+  const [proses, setProses] = useState(false);
+  const { baris, lunas_pcs, lunas_total } = uangMakan;
+  if (baris.length === 0 && lunas_total <= 0) return null;
+
   const totalPcs = baris.reduce((s, b) => s + b.pcs, 0);
   const totalUang = baris.reduce((s, b) => s + b.total, 0);
+
+  const lunaskan = async () => {
+    setProses(true);
+    try {
+      const r = await lunaskanUangMakan(periode.dari, periode.sampai);
+      toast.success(`Uang makan ${rupiah(r.total)} (${r.pcs} pcs) dilunaskan & tercatat di Buku Kas`);
+      setKonfirmasi(false);
+      onLunas();
+    } catch (e: any) {
+      toast.error(e.message ?? 'Gagal melunaskan uang makan');
+    } finally {
+      setProses(false);
+    }
+  };
+
   return (
     <div className="bg-[#1A1D1F] border border-[#2A2D31] rounded-xl p-4">
       <div className="flex items-center justify-between gap-2">
@@ -532,54 +578,112 @@ function KartuUangMakan({ baris }: { baris: UangMakanJahit[] }) {
           <UtensilsCrossed className="w-4 h-4" />
           Uang Makan Jahit
         </div>
-        <div className="text-lg font-bold text-[#e5c17b]">{rupiah(totalUang)}</div>
+        <div className="flex items-center gap-3">
+          {totalUang > 0 && (
+            <>
+              <div className="text-lg font-bold text-[#e5c17b]">{rupiah(totalUang)}</div>
+              <button
+                onClick={() => setKonfirmasi(true)}
+                disabled={proses}
+                className="flex items-center gap-2 px-3 h-8 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors disabled:opacity-50"
+              >
+                {proses ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Wallet className="w-3.5 h-3.5" />}
+                Lunaskan Uang Makan
+              </button>
+            </>
+          )}
+        </div>
       </div>
-      <div className="overflow-x-auto mt-3">
-        <table className="w-full text-xs">
-          <thead>
-            <tr className="text-[10px] uppercase tracking-wider text-[#9aa0a6] border-b border-[#2A2D31]">
-              <th className="text-left font-medium py-2 pr-3">Kategori</th>
-              <th className="text-right font-medium py-2 px-3">Total Pcs Jahit</th>
-              <th className="text-right font-medium py-2 px-3">Uang Makan / Pcs</th>
-              <th className="text-right font-medium py-2 pl-3">Total</th>
-            </tr>
-          </thead>
-          <tbody>
-            {baris.map(b => (
-              <tr key={`${b.kategori}-${b.tarif}`} className="border-b border-[#2A2D31]/60">
-                <td className="py-2 pr-3">
-                  <div className="text-[#e8eaed] font-medium">Uang makan {b.kategori}</div>
-                  <div className="text-[10px] text-[#9aa0a6]">
-                    {b.model.map(m => `${m.model} ${m.pcs.toLocaleString('id-ID')}`).join(' · ')}
-                  </div>
-                </td>
-                <td className="py-2 px-3 text-right text-[#e8eaed]">{b.pcs.toLocaleString('id-ID')} pcs</td>
-                <td className="py-2 px-3 text-right text-[#9aa0a6]">{rupiah(b.tarif)}</td>
-                <td className="py-2 pl-3 text-right font-bold text-[#e8eaed]">{rupiah(b.total)}</td>
+
+      {baris.length > 0 ? (
+        <div className="overflow-x-auto mt-3">
+          <table className="w-full text-xs">
+            <thead>
+              <tr className="text-[10px] uppercase tracking-wider text-[#9aa0a6] border-b border-[#2A2D31]">
+                <th className="text-left font-medium py-2 pr-3">Kategori</th>
+                <th className="text-right font-medium py-2 px-3">Total Pcs Jahit</th>
+                <th className="text-right font-medium py-2 px-3">Uang Makan / Pcs</th>
+                <th className="text-right font-medium py-2 pl-3">Total</th>
               </tr>
-            ))}
-          </tbody>
-          <tfoot>
-            <tr>
-              <td className="pt-2 pr-3 font-bold text-[#e8eaed]">Total</td>
-              <td className="pt-2 px-3 text-right font-bold text-[#e8eaed]">{totalPcs.toLocaleString('id-ID')} pcs</td>
-              <td />
-              <td className="pt-2 pl-3 text-right font-bold text-[#e5c17b]">{rupiah(totalUang)}</td>
-            </tr>
-          </tfoot>
-        </table>
-      </div>
-      <p className="text-[10px] text-[#9aa0a6]/70 mt-2">
-        Pcs jahit sama dengan angka Jahit di atas (belum dibayar + sedang dijahit), dikali uang makan di HPP.
+            </thead>
+            <tbody>
+              {baris.map(b => (
+                <tr key={`${b.kategori}-${b.tarif}`} className="border-b border-[#2A2D31]/60">
+                  <td className="py-2 pr-3">
+                    <div className="text-[#e8eaed] font-medium">Uang makan {b.kategori}</div>
+                    <div className="text-[10px] text-[#9aa0a6]">
+                      {b.model.map(m => `${m.model} ${m.pcs.toLocaleString('id-ID')}`).join(' · ')}
+                    </div>
+                  </td>
+                  <td className="py-2 px-3 text-right text-[#e8eaed]">{b.pcs.toLocaleString('id-ID')} pcs</td>
+                  <td className="py-2 px-3 text-right text-[#9aa0a6]">{rupiah(b.tarif)}</td>
+                  <td className="py-2 pl-3 text-right font-bold text-[#e8eaed]">{rupiah(b.total)}</td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr>
+                <td className="pt-2 pr-3 font-bold text-[#e8eaed]">Total</td>
+                <td className="pt-2 px-3 text-right font-bold text-[#e8eaed]">{totalPcs.toLocaleString('id-ID')} pcs</td>
+                <td />
+                <td className="pt-2 pl-3 text-right font-bold text-[#e5c17b]">{rupiah(totalUang)}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      ) : (
+        <div className="text-sm text-emerald-400 mt-2">Semua uang makan minggu ini sudah dilunaskan.</div>
+      )}
+
+      {lunas_total > 0 && (
+        <p className="text-[10px] text-emerald-400/80 mt-2">
+          Sudah dilunaskan minggu ini: {rupiah(lunas_total)} ({lunas_pcs.toLocaleString('id-ID')} pcs) — tercatat di Buku Kas.
+        </p>
+      )}
+      <p className="text-[10px] text-[#9aa0a6]/70 mt-1">
+        Pcs yang sudah selesai dijahit × uang makan di HPP. Yang masih sedang dijahit menyusul setelah selesai.
       </p>
+
+      {konfirmasi && (
+        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+          <div className="bg-[#1A1D1F] border border-[#2A2D31] rounded-xl w-full max-w-sm p-5">
+            <h4 className="text-base font-bold text-[#e8eaed] mb-2">Lunaskan uang makan jahit?</h4>
+            <div className="bg-[#16181A] border border-[#2A2D31] rounded-lg px-4 py-3 text-sm text-[#e8eaed] mb-4">
+              <span className="font-bold text-emerald-400">{rupiah(totalUang)}</span>{' '}
+              ({totalPcs.toLocaleString('id-ID')} pcs) dicatat sebagai pengeluaran
+              <b> Biaya Overhead – Uang Makan</b> di Buku Kas, tanggal hari ini.
+              <p className="text-[10px] text-[#9aa0a6] mt-2">
+                Untuk membatalkan, hapus baris tersebut di Buku Kas — uang makan kembali belum dibayar.
+              </p>
+            </div>
+            <div className="flex items-center justify-end gap-3">
+              <button
+                onClick={() => setKonfirmasi(false)}
+                disabled={proses}
+                className="px-4 h-9 rounded-lg border border-[#2A2D31] text-[#e8eaed] text-sm hover:bg-[#2A2D31] transition-colors disabled:opacity-50"
+              >
+                Batal
+              </button>
+              <button
+                onClick={lunaskan}
+                disabled={proses}
+                className="flex items-center gap-2 px-4 h-9 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold transition-colors disabled:opacity-50"
+              >
+                {proses ? <Loader2 className="w-4 h-4 animate-spin" /> : <Wallet className="w-4 h-4" />}
+                Ya, Lunaskan
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
 
 function KartuTotal({
-  icon, label, nilai, waspada,
+  icon, label, nilai, waspada, keterangan,
 }: {
-  icon: React.ReactNode; label: string; nilai: string; waspada?: boolean;
+  icon: React.ReactNode; label: string; nilai: string; waspada?: boolean; keterangan?: string;
 }) {
   return (
     <div className="bg-[#1A1D1F] border border-[#2A2D31] rounded-xl p-4">
@@ -592,6 +696,7 @@ function KartuTotal({
       <div className={`text-xl font-bold mt-2 ${waspada ? 'text-orange-400' : 'text-[#e8eaed]'}`}>
         {nilai}
       </div>
+      {keterangan && <div className="text-[10px] text-[#9aa0a6] mt-0.5">{keterangan}</div>}
     </div>
   );
 }
