@@ -4,7 +4,8 @@
  * Laporan Per PO, supaya laba di kedua menu SAMA.
  *
  * Kolom tiap komponen: Perkiraan | Aktual sejauh ini | Sisa perkiraan | Selisih
- *   - Perkiraan  = HPP sheet (sekarang) × pcs yang dipotong (get_laporan_po_perkiraan).
+ *   - Perkiraan  = HPP sheet (sekarang) × pcs yang dipotong (get_laporan_po_perkiraan); khusus bahan
+ *                  pembantu pada bundle yang sudah selesai jahit memakai tarif terkunci (pembantu_tarif_kunci).
  *   - Aktual     = kain & aksesori modal FIFO, upah tercatat (lunas + terutang),
  *                  bahan pembantu = pemakaian dari Saldo Bahan Pembantu, overhead = metode pcs-hari.
  *   - Sisa       = bagian perkiraan untuk pcs yang biayanya belum tercatat (tahap belum selesai,

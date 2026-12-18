@@ -382,8 +382,8 @@ export const KAMUS = {
   },
   jatah_hpp: {
     judul: 'Jatah HPP',
-    artinya: 'Nilai bahan pembantu yang dianggap terpakai menurut patokan HPP. Dihitung saat barang selesai dijahit. Ini yang menjadi biaya produksi, bukan uang belanjanya.',
-    rumus: 'Tarif bahan pembantu per pcs (sheet HPP) × pcs selesai jahit, per artikel.',
+    artinya: 'Nilai bahan pembantu yang dianggap terpakai menurut patokan HPP. Dihitung saat barang selesai dijahit. Ini yang menjadi biaya produksi, bukan uang belanjanya. Tarifnya DIKUNCI saat selesai jahit: kalau harga di sheet HPP diubah, hanya jahitan berikutnya yang ikut tarif baru — angka bulan lalu tidak berubah.',
+    rumus: 'Tarif bahan pembantu per pcs (sheet HPP, terkunci saat selesai jahit) × pcs selesai jahit, per artikel.',
     sumber: 'Master HPP & Jahit',
   },
   pcs_dijahit: {

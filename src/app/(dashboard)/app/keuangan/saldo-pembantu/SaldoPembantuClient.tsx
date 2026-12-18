@@ -279,7 +279,8 @@ function SaldoPembantuIsi({ data, bolehUbah = false }: { data: SaldoPembantuData
               <DialogHeader>
                 <DialogTitle>Rincian Jatah — {rincianJenis.nama}</DialogTitle>
                 <DialogDescription className="text-[#9aa0a6]">
-                  Jatah = pcs selesai jahit × tarif HPP per pcs, dipisah per artikel.
+                  Jatah = pcs selesai jahit × tarif HPP per pcs, dipisah per artikel. Tarif dikunci saat pcs selesai jahit:
+                  perubahan HPP sesudahnya hanya berlaku untuk jahitan berikutnya.
                 </DialogDescription>
               </DialogHeader>
               <div className="max-h-[60vh] overflow-auto rounded-lg border border-[#2A2D31]">
@@ -300,7 +301,14 @@ function SaldoPembantuIsi({ data, bolehUbah = false }: { data: SaldoPembantuData
                           {r.ukuran && <div className="text-[10px] text-[#5f6368]">{r.ukuran}</div>}
                         </td>
                         <td className="px-3 py-2 text-right text-[#e8eaed]">{angka(r.pcs)}</td>
-                        <td className="px-3 py-2 text-right text-[#e5c17b] whitespace-nowrap">Rp {angka(r.tarif)}</td>
+                        <td className="px-3 py-2 text-right text-[#e5c17b] whitespace-nowrap">
+                          Rp {angka(r.tarif)}
+                          {Math.abs(r.tarif_sekarang - r.tarif) > 0.005 && (
+                            <div className="text-[10px] font-normal text-[#5f6368]" title="Tarif HPP saat ini — hanya berlaku untuk jahitan berikutnya">
+                              HPP kini {r.tarif_sekarang > 0 ? `Rp ${angka(r.tarif_sekarang)}` : 'tidak ada'}
+                            </div>
+                          )}
+                        </td>
                         <td className="px-3 py-2 text-right text-[#e8eaed] whitespace-nowrap">{idr(r.nominal)}</td>
                       </tr>
                     ))}

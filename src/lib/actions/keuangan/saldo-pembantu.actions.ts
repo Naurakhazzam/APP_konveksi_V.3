@@ -28,8 +28,10 @@ export interface SaldoPembantuJenis {
 
 export interface RincianJatah {
   artikel: string;
-  /** Rupiah per pcs dari HPP */
+  /** Rupiah per pcs — tarif HPP yang terkunci saat pcs selesai jahit */
   tarif: number;
+  /** Tarif HPP saat ini untuk artikel & jenis ini (pembanding; tidak mengubah jatah yang sudah tercatat) */
+  tarif_sekarang: number;
   pcs: number;
   nominal: number;
   /** contoh: "S 3, M 16, L 10" */
@@ -123,10 +125,10 @@ export async function getSaldoPembantu(): Promise<SaldoPembantuData> {
       rincian: [],
     }]),
   );
-  type RincianRow = { jenis_id: string; artikel: string; tarif: number | string; pcs: number | string; nominal: number | string; ukuran: string | null };
+  type RincianRow = { jenis_id: string; artikel: string; tarif: number | string; pcs: number | string; nominal: number | string; ukuran: string | null; tarif_sekarang: number | string | null };
   for (const r of (rincianRows ?? []) as RincianRow[]) {
     ringkas.get(r.jenis_id)?.rincian.push({
-      artikel: r.artikel, tarif: Number(r.tarif), pcs: Number(r.pcs), nominal: Number(r.nominal), ukuran: r.ukuran ?? '',
+      artikel: r.artikel, tarif: Number(r.tarif), tarif_sekarang: Number(r.tarif_sekarang ?? 0), pcs: Number(r.pcs), nominal: Number(r.nominal), ukuran: r.ukuran ?? '',
     });
   }
   const bulanan = new Map<string, PenghematanBulan>();

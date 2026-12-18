@@ -22,6 +22,7 @@ export function buatPanduanSaldoPembantu(data: SaldoPembantuData): KontenPanduan
         <ul className="list-disc space-y-0.5 pl-4">
           <li>Belanja (dan barang lama) <B>menambah</B> saldo.</li>
           <li>Setiap pcs selesai dijahit <B>mengurangi</B> saldo sebesar jatah di sheet HPP. Jatah inilah yang menjadi biaya produksi.</li>
+          <li>Tarif jatah <B>dikunci</B> saat pcs selesai dijahit. Mengubah harga di sheet HPP hanya berlaku untuk jahitan berikutnya; angka yang sudah lewat tidak berubah.</li>
           <li>Bila jatah melebihi saldo, kelebihannya dicatat sebagai <B>penghematan</B> (tambahan untung).</li>
         </ul>
         <p>Tidak perlu hitung fisik isi rak — saldo adalah perkiraan yang <i>seharusnya</i> ada.</p>
